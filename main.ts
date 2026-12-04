@@ -3,6 +3,7 @@
 // Deterministic: fixed-seed PRNG and work budgets counted in moves, never wall-clock.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import os from 'node:os';
 
 const IN = process.env.MAKEFUN_INPUT_DIR ?? '/input';
 const OUT = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
@@ -570,7 +571,9 @@ function solveInstance(p: Puzzle) {
         for (let x = 0; x < p.w; x++) s += pg[y * p.w + x] ? '#' : '.';
         s += '\n';
       }
-      writeFileSync('scratch/mainproj.txt', s);
+      const scratchDir = join(os.tmpdir(), 'nonogram-solver-debug');
+      mkdirSync(scratchDir, { recursive: true });
+      writeFileSync(join(scratchDir, 'mainproj.txt'), s);
     }
   }
   consider(bp.grid, new Board(p, bp.grid).totalCost());
