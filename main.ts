@@ -278,6 +278,7 @@ function blockSearch(p: Puzzle, seed: number, moves: number, T0: number, T1: num
   const step = Math.max(1, moves >> 10);
   const decay = T0 > 0 ? T1 / T0 : 0;
   let T = T0;
+  let acceptStall = 0;
   for (let it = 0; it < moves; it++) {
     if (it % step === 0) T = T0 * Math.pow(decay, it / moves);
     if (total === 0) break;
@@ -325,9 +326,13 @@ function blockSearch(p: Puzzle, seed: number, moves: number, T0: number, T1: num
       for (let k = 0; k < na; k++) cost[aff[k]] = nc[k];
       total += delta;
       starts[base + j] = ns;
+      acceptStall = 0;
     } else {
       for (let x = ns; x < ns + len; x++) g[y * w + x] = 0;
       for (let x = old; x < old + len; x++) g[y * w + x] = 1;
+      acceptStall++;
+      // cool down after consecutive stalls
+      if (acceptStall > 100) { T *= 0.95; acceptStall = 0; }
     }
   }
   return { grid: g, total };
@@ -550,32 +555,6 @@ function solveInstance(p: Puzzle) {
 
   const bp = bpRun(p, 100, 0.5);
   if (bp.ok) return { grid: bp.grid, total: 0 };
-  {
-    let hsh = 2166136261 >>> 0;
-    for (let i = 0; i < bp.grid.length; i++) hsh = Math.imul(hsh ^ bp.grid[i], 16777619) >>> 0;
-    console.error('bphash', p.w + 'x' + p.h, hsh.toString(16));
-    const bd0 = new Board(p, bp.grid);
-    const pg = Uint8Array.from(bp.grid);
-    const proj2 = new Uint8Array(p.w), tl = new Float64Array(p.w);
-    for (let y = 0; y < p.h; y++) {
-      for (let x = 0; x < p.w; x++) tl[x] = pg[y * p.w + x];
-      bd0.line.project(tl, p.w, p.rows[y], proj2);
-      pg.set(proj2, y * p.w);
-    }
-    let h2 = 2166136261 >>> 0;
-    for (let i = 0; i < pg.length; i++) h2 = Math.imul(h2 ^ pg[i], 16777619) >>> 0;
-    console.error('projhash', p.w + 'x' + p.h, h2.toString(16), 'total', bd0.totalCost());
-    {
-      let s = '';
-      for (let y = 0; y < p.h; y++) {
-        for (let x = 0; x < p.w; x++) s += pg[y * p.w + x] ? '#' : '.';
-        s += '\n';
-      }
-      const scratchDir = join(os.tmpdir(), 'nonogram-solver-debug');
-      mkdirSync(scratchDir, { recursive: true });
-      writeFileSync(join(scratchDir, 'mainproj.txt'), s);
-    }
-  }
   consider(bp.grid, new Board(p, bp.grid).totalCost());
   console.error('dbg seedtotal', best!.total);
 
@@ -585,7 +564,6 @@ function solveInstance(p: Puzzle) {
     let pz = p, flipped = false;
     for (let ph = 0; ph < nphase; ph++) {
       const r = blockSearch(pz, (seed * 7919 + ph * 101 + 13) >>> 0, moves, T0, T1, ph === 0 ? init : cur, 0.05);
-      console.error('dbgphase', p.w + 'x' + p.h, ph, 'total', r.total, 'it', r.it);
       const g0 = flipped ? transposeGrid(r.grid, pz.w, pz.h) : Uint8Array.from(r.grid);
       if (consider(g0, r.total)) return true;
       cur = transposeGrid(r.grid, pz.w, pz.h);
